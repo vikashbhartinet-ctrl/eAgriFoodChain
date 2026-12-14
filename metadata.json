@@ -1,0 +1,8 @@
+{
+  "name": "Bharat Agri Market",
+  "description": "India's National Digital Agriculture Marketplace connecting farmers, traders, live auctions, agricultural machinery, certified inputs, mandi price intelligence, logistics, and warehousing.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

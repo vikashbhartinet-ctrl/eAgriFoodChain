@@ -1,0 +1,44 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Plus Jakarta Sans", "Noto Sans Devanagari", system-ui, sans-serif;
+  --font-sans: "DM Sans", "Noto Sans Devanagari", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --color-agri-950: #0D2E12;
+  --color-agri-900: #144718;
+  --color-agri-800: #1B5E20;
+  --color-agri-700: #237429;
+  --color-agri-600: #2E8B35;
+  --color-agri-100: #E7F3E8;
+  --color-agri-50: #F3F8F3;
+
+  --color-earth-900: #4A3219;
+  --color-earth-700: #7A5226;
+  --color-earth-500: #A36F32;
+  --color-earth-100: #F5EFE6;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    scroll-behavior: smooth;
+  }
+
+  h1, h2, h3, h4 {
+    font-family: var(--font-display);
+    text-wrap: balance;
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

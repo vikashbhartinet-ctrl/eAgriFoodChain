@@ -1,0 +1,1004 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Phase 3: Global Hardened Primitives ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedAuth() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isVerifiedAuth() && request.auth.uid == userId;
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerifiedAuth() && request.auth.token.email == 'vikashbharti.net@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() || (
+        isVerifiedAuth() && exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isStr(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isOptStr(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isOptSafeImageUrl(data, key) {
+      return !(key in data) || (
+        data[key] is string
+        && data[key].size() <= 300
+        && (data[key] == '' || data[key].matches('^(/|https://)[a-zA-Z0-9_\\-./?=&%]+$'))
+      );
+    }
+
+    function isPosNum(val) {
+      return val is number && val > 0;
+    }
+
+    function isNonNegNum(val) {
+      return val is number && val >= 0;
+    }
+
+    // --- Validation Blueprints (Anti-Update-Gap) ---
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll([
+          'uid', 'displayName', 'accountType', 'state', 'district',
+          'preferredLanguage', 'verificationStatus', 'ratingAvg', 'ratingCount',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'displayName', 'accountType', 'state', 'district',
+          'villageOrMarket', 'preferredLanguage', 'farmerCategory', 'businessName',
+          'verificationStatus', 'ratingAvg', 'ratingCount', 'createdAt', 'updatedAt'
+        ])
+        && data.uid == userId
+        && isValidId(data.uid)
+        && isStr(data.displayName, 2, 100)
+        && data.accountType in [
+          'farmer', 'buyer', 'trader', 'wholesaler', 'retailer',
+          'processor', 'exporter', 'cooperative', 'equipment_dealer',
+          'input_supplier', 'transporter', 'warehouse_operator'
+        ]
+        && isStr(data.state, 2, 80)
+        && isStr(data.district, 2, 80)
+        && isOptStr(data, 'villageOrMarket', 100)
+        && data.preferredLanguage in ['en', 'hi', 'mr', 'pa', 'te']
+        && isOptStr(data, 'farmerCategory', 60)
+        && isOptStr(data, 'businessName', 120)
+        && data.verificationStatus in ['unverified', 'pending', 'verified', 'suspended']
+        && data.ratingAvg is number && data.ratingAvg >= 0 && data.ratingAvg <= 5
+        && isNonNegNum(data.ratingCount)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserPrivateInfo(data, userId) {
+      return data.keys().hasAll([
+          'uid', 'otpVerified', 'bankVerificationStatus',
+          'notifyOffers', 'notifyBids', 'notifyOrders', 'notifyPromos', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'mobileMasked', 'otpVerified', 'aadhaarRefHash',
+          'farmerIdRef', 'gstOrLicenseRef', 'bankVerificationStatus',
+          'notifyOffers', 'notifyBids', 'notifyOrders', 'notifyPromos', 'updatedAt'
+        ])
+        && data.uid == userId
+        && isValidId(data.uid)
+        && isOptStr(data, 'mobileMasked', 20)
+        && data.otpVerified is bool
+        && isOptStr(data, 'aadhaarRefHash', 80)
+        && isOptStr(data, 'farmerIdRef', 64)
+        && isOptStr(data, 'gstOrLicenseRef', 64)
+        && data.bankVerificationStatus in ['not_submitted', 'pending', 'verified']
+        && data.notifyOffers is bool
+        && data.notifyBids is bool
+        && data.notifyOrders is bool
+        && data.notifyPromos is bool
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAdminRecord(data, userId) {
+      return data.keys().hasAll(['uid', 'adminRole', 'email', 'assignedBy', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'adminRole', 'email', 'assignedBy', 'createdAt'])
+        && data.uid == userId
+        && isValidId(data.uid)
+        && data.adminRole in [
+          'super_admin', 'operations_admin', 'verification_officer',
+          'finance_admin', 'customer_support', 'content_moderator'
+        ]
+        && isStr(data.email, 5, 160)
+        && isValidId(data.assignedBy)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidCropListing(data) {
+      return data.keys().hasAll([
+          'sellerId', 'sellerName', 'sellerVerified', 'cropName', 'cropCategory',
+          'season', 'variety', 'harvestYear', 'state', 'district',
+          'availableQuantity', 'quantityUnit', 'expectedPrice', 'qualityGrade',
+          'deliveryMode', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'sellerId', 'sellerName', 'sellerVerified', 'cropName', 'cropCategory',
+          'season', 'variety', 'harvestYear', 'state', 'district', 'villageLocation',
+          'availableQuantity', 'quantityUnit', 'expectedPrice', 'minSellingPrice',
+          'qualityGrade', 'harvestDate', 'storageCondition', 'moisturePercent',
+          'qualityCertificateRef', 'inspectionSummary', 'deliveryMode', 'imageUrl',
+          'status', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.sellerId)
+        && isStr(data.sellerName, 2, 100)
+        && data.sellerVerified is bool
+        && isStr(data.cropName, 2, 80)
+        && isStr(data.cropCategory, 2, 60)
+        && data.season in ['Rabi', 'Kharif', 'Zaid']
+        && isStr(data.variety, 1, 80)
+        && data.harvestYear is number && data.harvestYear >= 2020 && data.harvestYear <= 2035
+        && isStr(data.state, 2, 80)
+        && isStr(data.district, 2, 80)
+        && isOptStr(data, 'villageLocation', 100)
+        && isNonNegNum(data.availableQuantity)
+        && data.quantityUnit in ['Kilogram', 'Quintal', 'Metric Ton']
+        && isPosNum(data.expectedPrice)
+        && (!('minSellingPrice' in data) || isNonNegNum(data.minSellingPrice))
+        && data.qualityGrade in ['FAQ', 'Grade A', 'Grade B', 'Organic Certified', 'Export Quality']
+        && isOptStr(data, 'harvestDate', 30)
+        && isOptStr(data, 'storageCondition', 80)
+        && (!('moisturePercent' in data) || (data.moisturePercent is number && data.moisturePercent >= 0 && data.moisturePercent <= 100))
+        && isOptStr(data, 'qualityCertificateRef', 120)
+        && isOptStr(data, 'inspectionSummary', 300)
+        && data.deliveryMode in ['Pickup Only', 'Delivery Available', 'Both']
+        && isOptSafeImageUrl(data, 'imageUrl')
+        && data.status in ['active', 'sold_out', 'paused', 'removed']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAuction(data) {
+      return data.keys().hasAll([
+          'sellerId', 'sellerName', 'sellerVerified', 'cropName', 'season',
+          'state', 'district', 'quantity', 'quantityUnit', 'startingPrice',
+          'reservePrice', 'minBidIncrement', 'currentHighestBid', 'bidCount',
+          'endTimeMs', 'antiSnipingEnabled', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'sellerId', 'sellerName', 'sellerVerified', 'cropName', 'season',
+          'variety', 'state', 'district', 'quantity', 'quantityUnit', 'qualityGrade',
+          'startingPrice', 'reservePrice', 'minBidIncrement', 'currentHighestBid',
+          'highestBidderId', 'highestBidderName', 'bidCount', 'startTimeIso',
+          'endTimeMs', 'antiSnipingEnabled', 'deliveryTerms', 'imageUrl',
+          'status', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.sellerId)
+        && isStr(data.sellerName, 2, 100)
+        && data.sellerVerified is bool
+        && isStr(data.cropName, 2, 80)
+        && data.season in ['Rabi', 'Kharif', 'Zaid']
+        && isOptStr(data, 'variety', 80)
+        && isStr(data.state, 2, 80)
+        && isStr(data.district, 2, 80)
+        && isPosNum(data.quantity)
+        && data.quantityUnit in ['Kilogram', 'Quintal', 'Metric Ton']
+        && isOptStr(data, 'qualityGrade', 40)
+        && isPosNum(data.startingPrice)
+        && isNonNegNum(data.reservePrice)
+        && isPosNum(data.minBidIncrement)
+        && isNonNegNum(data.currentHighestBid)
+        && isOptStr(data, 'highestBidderId', 128)
+        && isOptStr(data, 'highestBidderName', 100)
+        && isNonNegNum(data.bidCount)
+        && isOptStr(data, 'startTimeIso', 40)
+        && isPosNum(data.endTimeMs)
+        && data.antiSnipingEnabled is bool
+        && isOptStr(data, 'deliveryTerms', 120)
+        && isOptSafeImageUrl(data, 'imageUrl')
+        && data.status in ['upcoming', 'live', 'closed', 'cancelled']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAuctionBid(data, auctionId) {
+      return data.keys().hasAll(['auctionId', 'bidderId', 'bidderName', 'amount', 'createdAt'])
+        && data.keys().hasOnly(['auctionId', 'bidderId', 'bidderName', 'amount', 'createdAt'])
+        && data.auctionId == auctionId
+        && isValidId(data.bidderId)
+        && data.bidderId == request.auth.uid
+        && isStr(data.bidderName, 2, 100)
+        && isPosNum(data.amount)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidEquipmentListing(data) {
+      return data.keys().hasAll([
+          'sellerId', 'sellerName', 'sellerVerified', 'category', 'listingMode',
+          'manufacturer', 'model', 'manufacturingYear', 'condition', 'price',
+          'priceUnit', 'state', 'district', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'sellerId', 'sellerName', 'sellerVerified', 'category', 'listingMode',
+          'manufacturer', 'model', 'manufacturingYear', 'condition', 'price',
+          'priceUnit', 'state', 'district', 'warranty', 'specifications',
+          'imageUrl', 'status', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.sellerId)
+        && isStr(data.sellerName, 2, 100)
+        && data.sellerVerified is bool
+        && isStr(data.category, 2, 60)
+        && data.listingMode in ['New', 'Used', 'Rental', 'Service', 'Spare Parts']
+        && isStr(data.manufacturer, 2, 80)
+        && isStr(data.model, 1, 80)
+        && data.manufacturingYear is number && data.manufacturingYear >= 1980 && data.manufacturingYear <= 2035
+        && isStr(data.condition, 2, 40)
+        && isPosNum(data.price)
+        && data.priceUnit in ['Total', 'Per Day', 'Per Hour', 'Per Acre']
+        && isStr(data.state, 2, 80)
+        && isStr(data.district, 2, 80)
+        && isOptStr(data, 'warranty', 100)
+        && isOptStr(data, 'specifications', 400)
+        && isOptSafeImageUrl(data, 'imageUrl')
+        && data.status in ['active', 'sold_out', 'paused', 'removed']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidInputListing(data) {
+      return data.keys().hasAll([
+          'sellerId', 'sellerName', 'sellerLicenseNumber', 'licenseVerified',
+          'category', 'productName', 'manufacturer', 'batchNumber', 'mfgDate',
+          'expiryDate', 'mrp', 'sellingPrice', 'packSize', 'availableStock',
+          'state', 'district', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'sellerId', 'sellerName', 'sellerLicenseNumber', 'licenseVerified',
+          'category', 'productName', 'manufacturer', 'registrationNumber',
+          'batchNumber', 'mfgDate', 'expiryDate', 'mrp', 'sellingPrice',
+          'packSize', 'availableStock', 'state', 'district', 'specifications',
+          'imageUrl', 'status', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.sellerId)
+        && isStr(data.sellerName, 2, 100)
+        && isStr(data.sellerLicenseNumber, 4, 60)
+        && data.licenseVerified is bool
+        && data.category in [
+          'Fertilizers', 'Organic Manure', 'Biofertilizers', 'Certified Seeds',
+          'Irrigation Products', 'Agricultural Tools', 'Crop Protection'
+        ]
+        && isStr(data.productName, 2, 100)
+        && isStr(data.manufacturer, 2, 80)
+        && isOptStr(data, 'registrationNumber', 60)
+        && isStr(data.batchNumber, 2, 40)
+        && isStr(data.mfgDate, 4, 30)
+        && isStr(data.expiryDate, 4, 30)
+        && isPosNum(data.mrp)
+        && isPosNum(data.sellingPrice)
+        && data.sellingPrice <= data.mrp
+        && isStr(data.packSize, 1, 40)
+        && isNonNegNum(data.availableStock)
+        && isStr(data.state, 2, 80)
+        && isStr(data.district, 2, 80)
+        && isOptStr(data, 'specifications', 400)
+        && isOptSafeImageUrl(data, 'imageUrl')
+        && data.status in ['active', 'sold_out', 'paused', 'removed']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidOrder(data) {
+      return data.keys().hasAll([
+          'orderNumber', 'listingType', 'listingId', 'itemTitle', 'buyerId',
+          'buyerName', 'sellerId', 'sellerName', 'quantity', 'quantityUnit',
+          'unitPrice', 'offeredPrice', 'subtotal', 'platformFee', 'gstAmount',
+          'totalAmount', 'paymentMethod', 'paymentStatus', 'status',
+          'deliveryAddress', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'orderNumber', 'listingType', 'listingId', 'itemTitle', 'buyerId',
+          'buyerName', 'sellerId', 'sellerName', 'quantity', 'quantityUnit',
+          'unitPrice', 'offeredPrice', 'subtotal', 'platformFee', 'gstAmount',
+          'totalAmount', 'paymentMethod', 'paymentStatus', 'status',
+          'deliveryAddress', 'pickupLocation', 'notes', 'createdAt', 'updatedAt'
+        ])
+        && isStr(data.orderNumber, 4, 40)
+        && data.listingType in ['crop', 'auction', 'equipment', 'input']
+        && isValidId(data.listingId)
+        && isStr(data.itemTitle, 2, 120)
+        && isValidId(data.buyerId)
+        && isStr(data.buyerName, 2, 100)
+        && isValidId(data.sellerId)
+        && data.buyerId != data.sellerId
+        && isStr(data.sellerName, 2, 100)
+        && isPosNum(data.quantity)
+        && isStr(data.quantityUnit, 1, 30)
+        && isPosNum(data.unitPrice)
+        && isPosNum(data.offeredPrice)
+        && isPosNum(data.subtotal)
+        && isNonNegNum(data.platformFee)
+        && isNonNegNum(data.gstAmount)
+        && isPosNum(data.totalAmount)
+        && data.totalAmount >= data.subtotal
+        && data.paymentMethod in ['UPI', 'Bank Transfer', 'Card', 'Authorized Gateway']
+        && data.paymentStatus in ['unpaid', 'pending_verification', 'verified', 'refunded']
+        && data.status in [
+          'Order Requested', 'Offer Received', 'Negotiation', 'Accepted',
+          'Payment Pending', 'Payment Verified', 'Pickup Scheduled',
+          'In Transit', 'Delivered', 'Quality Inspection', 'Completed',
+          'Cancelled', 'Disputed', 'Refunded'
+        ]
+        && isStr(data.deliveryAddress, 4, 240)
+        && isOptStr(data, 'pickupLocation', 180)
+        && isOptStr(data, 'notes', 300)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidOrderMessage(data, orderId) {
+      return data.keys().hasAll(['orderId', 'senderId', 'senderName', 'body', 'createdAt'])
+        && data.keys().hasOnly(['orderId', 'senderId', 'senderName', 'body', 'proposedPrice', 'createdAt'])
+        && data.orderId == orderId
+        && isValidId(data.senderId)
+        && data.senderId == request.auth.uid
+        && isStr(data.senderName, 2, 100)
+        && isStr(data.body, 1, 600)
+        && (!('proposedPrice' in data) || isPosNum(data.proposedPrice))
+        && data.createdAt is timestamp;
+    }
+
+    function isValidLogisticsRequest(data) {
+      return data.keys().hasAll([
+          'requesterId', 'requesterName', 'vehicleType', 'pickupLocation',
+          'deliveryLocation', 'estimatedDistanceKm', 'weightTons', 'quotedPrice',
+          'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'requesterId', 'requesterName', 'orderNumber', 'vehicleType',
+          'pickupLocation', 'deliveryLocation', 'estimatedDistanceKm',
+          'weightTons', 'quotedPrice', 'transporterName', 'vehicleNumber',
+          'status', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.requesterId)
+        && isStr(data.requesterName, 2, 100)
+        && isOptStr(data, 'orderNumber', 40)
+        && data.vehicleType in ['Tractor Transport', 'Small Goods Vehicle', 'Truck', 'Bulk Grain Carrier', 'Local Pickup']
+        && isStr(data.pickupLocation, 3, 160)
+        && isStr(data.deliveryLocation, 3, 160)
+        && isPosNum(data.estimatedDistanceKm)
+        && isPosNum(data.weightTons)
+        && isNonNegNum(data.quotedPrice)
+        && isOptStr(data, 'transporterName', 100)
+        && isOptStr(data, 'vehicleNumber', 30)
+        && data.status in ['Requested', 'Quoted', 'Scheduled', 'In Transit', 'Delivered', 'Cancelled']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWarehouse(data) {
+      return data.keys().hasAll([
+          'operatorId', 'operatorName', 'name', 'state', 'district',
+          'storageType', 'totalCapacityMT', 'availableCapacityMT',
+          'ratePerMtPerMonth', 'insured', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'operatorId', 'operatorName', 'name', 'state', 'district',
+          'storageType', 'totalCapacityMT', 'availableCapacityMT',
+          'ratePerMtPerMonth', 'facilities', 'insured', 'status',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.operatorId)
+        && isStr(data.operatorName, 2, 100)
+        && isStr(data.name, 2, 120)
+        && isStr(data.state, 2, 80)
+        && isStr(data.district, 2, 80)
+        && data.storageType in ['Dry Grain Godown', 'Cold Storage', 'Controlled Atmosphere Silo', 'WDRA Certified Warehouse']
+        && isPosNum(data.totalCapacityMT)
+        && isNonNegNum(data.availableCapacityMT)
+        && data.availableCapacityMT <= data.totalCapacityMT
+        && isPosNum(data.ratePerMtPerMonth)
+        && isOptStr(data, 'facilities', 240)
+        && data.insured is bool
+        && data.status in ['active', 'full', 'inactive']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWarehouseBooking(data) {
+      return data.keys().hasAll([
+          'warehouseId', 'warehouseName', 'operatorId', 'farmerId', 'farmerName',
+          'cropName', 'quantityMT', 'durationDays', 'totalCost', 'status',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'warehouseId', 'warehouseName', 'operatorId', 'farmerId', 'farmerName',
+          'cropName', 'quantityMT', 'durationDays', 'totalCost', 'status',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.warehouseId)
+        && isStr(data.warehouseName, 2, 120)
+        && isValidId(data.operatorId)
+        && isValidId(data.farmerId)
+        && isStr(data.farmerName, 2, 100)
+        && isStr(data.cropName, 2, 80)
+        && isPosNum(data.quantityMT)
+        && isPosNum(data.durationDays)
+        && isPosNum(data.totalCost)
+        && data.status in ['Requested', 'Confirmed', 'Stored', 'Released', 'Cancelled']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDispute(data) {
+      return data.keys().hasAll([
+          'orderId', 'orderNumber', 'raisedById', 'raisedByName',
+          'againstUserId', 'reason', 'description', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'orderId', 'orderNumber', 'raisedById', 'raisedByName',
+          'againstUserId', 'reason', 'description', 'evidenceSummary',
+          'status', 'resolutionNote', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.orderId)
+        && isStr(data.orderNumber, 4, 40)
+        && isValidId(data.raisedById)
+        && isStr(data.raisedByName, 2, 100)
+        && isValidId(data.againstUserId)
+        && isStr(data.reason, 3, 100)
+        && isStr(data.description, 5, 600)
+        && isOptStr(data, 'evidenceSummary', 300)
+        && data.status in ['Open', 'Under Review', 'Resolved', 'Refund Approved', 'Rejected']
+        && isOptStr(data, 'resolutionNote', 400)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll(['recipientId', 'type', 'title', 'body', 'isRead', 'createdAt'])
+        && data.keys().hasOnly(['recipientId', 'type', 'title', 'body', 'isRead', 'createdAt'])
+        && isValidId(data.recipientId)
+        && data.type in ['offer', 'bid', 'outbid', 'order', 'payment', 'delivery', 'verification', 'dispute']
+        && isStr(data.title, 2, 120)
+        && isStr(data.body, 2, 300)
+        && data.isRead is bool
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll(['actorId', 'actorEmail', 'action', 'targetCollection', 'targetId', 'summary', 'createdAt'])
+        && data.keys().hasOnly(['actorId', 'actorEmail', 'action', 'targetCollection', 'targetId', 'summary', 'createdAt'])
+        && isValidId(data.actorId)
+        && data.actorId == request.auth.uid
+        && isStr(data.actorEmail, 5, 160)
+        && isStr(data.action, 2, 80)
+        && isStr(data.targetCollection, 2, 60)
+        && isStr(data.targetId, 1, 128)
+        && isStr(data.summary, 2, 300)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidPlatformConfig(data) {
+      return data.keys().hasAll(['platformFeePercent', 'rabiCrops', 'kharifCrops', 'zaidCrops', 'updatedAt'])
+        && data.keys().hasOnly(['platformFeePercent', 'rabiCrops', 'kharifCrops', 'zaidCrops', 'complianceNotice', 'updatedAt'])
+        && data.platformFeePercent is number && data.platformFeePercent >= 0 && data.platformFeePercent <= 15
+        && isStr(data.rabiCrops, 2, 500)
+        && isStr(data.kharifCrops, 2, 500)
+        && isStr(data.zaidCrops, 2, 500)
+        && isOptStr(data, 'complianceNotice', 500)
+        && data.updatedAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+
+    // 1. Public Marketplace Profiles (ZERO PII)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (
+        existing().verificationStatus in ['unverified', 'pending', 'verified'] || isOwner(userId) || isAdmin()
+      );
+      allow list: if existing().verificationStatus == 'verified' || (isVerifiedAuth() && existing().uid == request.auth.uid) || isAdmin();
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().verificationStatus in ['unverified', 'pending']
+        && incoming().ratingAvg == 0
+        && incoming().ratingCount == 0
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isVerifiedAuth()
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (
+            isOwner(userId)
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'displayName', 'accountType', 'state', 'district',
+              'villageOrMarket', 'preferredLanguage', 'farmerCategory',
+              'businessName', 'verificationStatus', 'updatedAt'
+            ])
+            && existing().verificationStatus != 'suspended'
+            && (
+              incoming().verificationStatus == existing().verificationStatus
+              || incoming().verificationStatus in ['unverified', 'pending']
+            )
+          )
+        );
+      allow delete: if isValidId(userId) && isAdmin();
+
+      // Strictly isolated PII subcollection
+      match /private/{docId} {
+        allow get: if isValidId(userId) && docId == 'info' && (isOwner(userId) || isAdmin());
+        allow list: if false;
+        allow create: if isValidId(userId)
+          && docId == 'info'
+          && isOwner(userId)
+          && isValidUserPrivateInfo(incoming(), userId)
+          && incoming().bankVerificationStatus in ['not_submitted', 'pending']
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId)
+          && docId == 'info'
+          && isValidUserPrivateInfo(incoming(), userId)
+          && incoming().uid == existing().uid
+          && incoming().updatedAt == request.time
+          && (
+            isAdmin()
+            || (
+              isOwner(userId)
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'mobileMasked', 'otpVerified', 'aadhaarRefHash', 'farmerIdRef',
+                'gstOrLicenseRef', 'bankVerificationStatus', 'notifyOffers',
+                'notifyBids', 'notifyOrders', 'notifyPromos', 'updatedAt'
+              ])
+              && (
+                incoming().bankVerificationStatus == existing().bankVerificationStatus
+                || incoming().bankVerificationStatus in ['not_submitted', 'pending']
+              )
+            )
+          );
+        allow delete: if isValidId(userId) && docId == 'info' && isAdmin();
+      }
+    }
+
+    // 2. Admins RBAC Registry
+    match /admins/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(userId)
+        && isAdmin()
+        && isValidAdminRecord(incoming(), userId)
+        && incoming().createdAt == request.time;
+      allow update: if isValidId(userId)
+        && isAdmin()
+        && isValidAdminRecord(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['adminRole', 'assignedBy']);
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    // 3. Crop Listings (Rabi / Kharif / Zaid)
+    match /crop_listings/{listingId} {
+      allow get: if isValidId(listingId) && (existing().status in ['active', 'sold_out'] || (isVerifiedAuth() && existing().sellerId == request.auth.uid) || isAdmin());
+      allow list: if existing().status in ['active', 'sold_out'] || (isVerifiedAuth() && existing().sellerId == request.auth.uid) || isAdmin();
+      allow create: if isValidId(listingId)
+        && isVerifiedAuth()
+        && isValidCropListing(incoming())
+        && incoming().sellerId == request.auth.uid
+        && incoming().status == 'active'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(listingId)
+        && isVerifiedAuth()
+        && isValidCropListing(incoming())
+        && incoming().sellerId == existing().sellerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (
+            existing().sellerId == request.auth.uid
+            && existing().status != 'removed'
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'availableQuantity', 'expectedPrice', 'minSellingPrice',
+              'storageCondition', 'moisturePercent', 'deliveryMode', 'status', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isValidId(listingId) && (isAdmin() || (isVerifiedAuth() && existing().sellerId == request.auth.uid));
+    }
+
+    // 4. Online Agricultural Auctions & Atomic Bids
+    match /auctions/{auctionId} {
+      allow get: if isValidId(auctionId) && (existing().status in ['upcoming', 'live', 'closed'] || (isVerifiedAuth() && existing().sellerId == request.auth.uid) || isAdmin());
+      allow list: if existing().status in ['upcoming', 'live', 'closed'] || (isVerifiedAuth() && existing().sellerId == request.auth.uid) || isAdmin();
+      allow create: if isValidId(auctionId)
+        && isVerifiedAuth()
+        && isValidAuction(incoming())
+        && incoming().sellerId == request.auth.uid
+        && incoming().currentHighestBid == 0
+        && incoming().bidCount == 0
+        && incoming().status in ['upcoming', 'live']
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(auctionId)
+        && isVerifiedAuth()
+        && isValidAuction(incoming())
+        && incoming().sellerId == existing().sellerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (
+            // Action 1: Verified Bidder placing a strictly higher bid on a live auction
+            existing().status == 'live'
+            && existing().sellerId != request.auth.uid
+            && incoming().highestBidderId == request.auth.uid
+            && incoming().bidCount == existing().bidCount + 1
+            && incoming().endTimeMs >= existing().endTimeMs
+            && (
+              (existing().bidCount == 0 && incoming().currentHighestBid >= existing().startingPrice)
+              || (existing().bidCount > 0 && incoming().currentHighestBid >= existing().currentHighestBid + existing().minBidIncrement)
+            )
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'currentHighestBid', 'highestBidderId', 'highestBidderName',
+              'bidCount', 'endTimeMs', 'updatedAt'
+            ])
+          )
+          || (
+            // Action 2: Seller opening or closing their own non-terminal auction
+            existing().sellerId == request.auth.uid
+            && existing().status in ['upcoming', 'live']
+            && incoming().status in ['live', 'closed', 'cancelled']
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(auctionId) && isAdmin();
+
+      // Immutable Bids Subcollection (Master Gate + Atomicity Guarantee)
+      match /bids/{bidId} {
+        allow get: if isValidId(auctionId) && isValidId(bidId) && exists(/databases/$(database)/documents/auctions/$(auctionId));
+        allow list: if isValidId(auctionId) && existing().auctionId == auctionId;
+        allow create: if isValidId(auctionId)
+          && isValidId(bidId)
+          && isVerifiedAuth()
+          && isValidAuctionBid(incoming(), auctionId)
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/auctions/$(auctionId))
+          && get(/databases/$(database)/documents/auctions/$(auctionId)).data.status == 'live'
+          && get(/databases/$(database)/documents/auctions/$(auctionId)).data.sellerId != request.auth.uid
+          && getAfter(/databases/$(database)/documents/auctions/$(auctionId)).data.highestBidderId == request.auth.uid
+          && getAfter(/databases/$(database)/documents/auctions/$(auctionId)).data.currentHighestBid == incoming().amount;
+        allow update: if false;
+        allow delete: if isAdmin();
+      }
+    }
+
+    // 5. Agricultural Equipment Listings
+    match /equipment_listings/{equipmentId} {
+      allow get: if isValidId(equipmentId) && (existing().status in ['active', 'sold_out'] || (isVerifiedAuth() && existing().sellerId == request.auth.uid) || isAdmin());
+      allow list: if existing().status in ['active', 'sold_out'] || (isVerifiedAuth() && existing().sellerId == request.auth.uid) || isAdmin();
+      allow create: if isValidId(equipmentId)
+        && isVerifiedAuth()
+        && isValidEquipmentListing(incoming())
+        && incoming().sellerId == request.auth.uid
+        && incoming().status == 'active'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(equipmentId)
+        && isVerifiedAuth()
+        && isValidEquipmentListing(incoming())
+        && incoming().sellerId == existing().sellerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (
+            existing().sellerId == request.auth.uid
+            && existing().status != 'removed'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['price', 'condition', 'warranty', 'specifications', 'status', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(equipmentId) && (isAdmin() || (isVerifiedAuth() && existing().sellerId == request.auth.uid));
+    }
+
+    // 6. Fertilizer, Seeds & Agricultural Inputs (Compliance Enforced)
+    match /input_listings/{inputId} {
+      allow get: if isValidId(inputId) && (existing().status in ['active', 'sold_out'] || (isVerifiedAuth() && existing().sellerId == request.auth.uid) || isAdmin());
+      allow list: if existing().status in ['active', 'sold_out'] || (isVerifiedAuth() && existing().sellerId == request.auth.uid) || isAdmin();
+      allow create: if isValidId(inputId)
+        && isVerifiedAuth()
+        && isValidInputListing(incoming())
+        && incoming().sellerId == request.auth.uid
+        && incoming().status == 'active'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(inputId)
+        && isVerifiedAuth()
+        && isValidInputListing(incoming())
+        && incoming().sellerId == existing().sellerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (
+            existing().sellerId == request.auth.uid
+            && existing().status != 'removed'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['availableStock', 'sellingPrice', 'status', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(inputId) && (isAdmin() || (isVerifiedAuth() && existing().sellerId == request.auth.uid));
+    }
+
+    // 7. Orders & Order Negotiation Messages
+    match /orders/{orderId} {
+      allow get: if isValidId(orderId) && isVerifiedAuth() && (
+        existing().buyerId == request.auth.uid || existing().sellerId == request.auth.uid || isAdmin()
+      );
+      allow list: if isVerifiedAuth() && (
+        existing().buyerId == request.auth.uid || existing().sellerId == request.auth.uid || isAdmin()
+      );
+      allow create: if isValidId(orderId)
+        && isVerifiedAuth()
+        && isValidOrder(incoming())
+        && incoming().buyerId == request.auth.uid
+        && incoming().paymentStatus == 'unpaid'
+        && incoming().status in ['Order Requested', 'Offer Received', 'Negotiation']
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(orderId)
+        && isVerifiedAuth()
+        && isValidOrder(incoming())
+        && incoming().buyerId == existing().buyerId
+        && incoming().sellerId == existing().sellerId
+        && incoming().orderNumber == existing().orderNumber
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (
+            // Terminal state lock for non-admins
+            !(existing().status in ['Completed', 'Cancelled', 'Refunded'])
+            && (
+              (
+                // Seller workflow actions (including raising a dispute)
+                existing().sellerId == request.auth.uid
+                && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'offeredPrice', 'subtotal', 'platformFee', 'gstAmount', 'totalAmount', 'pickupLocation', 'notes', 'updatedAt'])
+                && incoming().status in ['Negotiation', 'Accepted', 'Payment Pending', 'Pickup Scheduled', 'In Transit', 'Delivered', 'Cancelled', 'Disputed']
+              )
+              || (
+                // Buyer workflow actions (cannot self-verify payment; can mark pending_verification or confirm delivery/dispute)
+                existing().buyerId == request.auth.uid
+                && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'offeredPrice', 'subtotal', 'platformFee', 'gstAmount', 'totalAmount', 'paymentMethod', 'paymentStatus', 'deliveryAddress', 'notes', 'updatedAt'])
+                && incoming().paymentStatus in ['unpaid', 'pending_verification']
+                && incoming().status in ['Negotiation', 'Payment Pending', 'Quality Inspection', 'Completed', 'Cancelled', 'Disputed']
+              )
+            )
+          )
+        );
+      allow delete: if isValidId(orderId) && isAdmin();
+
+      // Master Gate on Order Chat Messages
+      match /messages/{messageId} {
+        allow get: if isValidId(orderId) && isValidId(messageId) && isVerifiedAuth() && (
+          isAdmin()
+          || get(/databases/$(database)/documents/orders/$(orderId)).data.buyerId == request.auth.uid
+          || get(/databases/$(database)/documents/orders/$(orderId)).data.sellerId == request.auth.uid
+        );
+        allow list: if isValidId(orderId) && isVerifiedAuth() && existing().orderId == orderId && (
+          isAdmin()
+          || get(/databases/$(database)/documents/orders/$(orderId)).data.buyerId == request.auth.uid
+          || get(/databases/$(database)/documents/orders/$(orderId)).data.sellerId == request.auth.uid
+        );
+        allow create: if isValidId(orderId)
+          && isValidId(messageId)
+          && isVerifiedAuth()
+          && isValidOrderMessage(incoming(), orderId)
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/orders/$(orderId))
+          && (
+            isAdmin()
+            || get(/databases/$(database)/documents/orders/$(orderId)).data.buyerId == request.auth.uid
+            || get(/databases/$(database)/documents/orders/$(orderId)).data.sellerId == request.auth.uid
+          );
+        allow update: if false;
+        allow delete: if isAdmin();
+      }
+    }
+
+    // 8. Agricultural Logistics Requests
+    match /logistics_requests/{requestId} {
+      allow get: if isValidId(requestId) && isVerifiedAuth() && (existing().requesterId == request.auth.uid || isAdmin());
+      allow list: if isVerifiedAuth() && (existing().requesterId == request.auth.uid || isAdmin());
+      allow create: if isValidId(requestId)
+        && isVerifiedAuth()
+        && isValidLogisticsRequest(incoming())
+        && incoming().requesterId == request.auth.uid
+        && incoming().status == 'Requested'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(requestId)
+        && isVerifiedAuth()
+        && isValidLogisticsRequest(incoming())
+        && incoming().requesterId == existing().requesterId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (
+            existing().requesterId == request.auth.uid
+            && !(existing().status in ['Delivered', 'Cancelled'])
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'transporterName', 'vehicleNumber', 'quotedPrice', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(requestId) && isAdmin();
+    }
+
+    // 9. Warehouses & Storage Bookings
+    match /warehouses/{warehouseId} {
+      allow get: if isValidId(warehouseId) && (existing().status in ['active', 'full'] || (isVerifiedAuth() && existing().operatorId == request.auth.uid) || isAdmin());
+      allow list: if existing().status in ['active', 'full'] || (isVerifiedAuth() && existing().operatorId == request.auth.uid) || isAdmin();
+      allow create: if isValidId(warehouseId)
+        && isVerifiedAuth()
+        && isValidWarehouse(incoming())
+        && incoming().operatorId == request.auth.uid
+        && incoming().status == 'active'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(warehouseId)
+        && isVerifiedAuth()
+        && isValidWarehouse(incoming())
+        && incoming().operatorId == existing().operatorId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (
+            existing().operatorId == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly(['availableCapacityMT', 'ratePerMtPerMonth', 'facilities', 'status', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(warehouseId) && isAdmin();
+    }
+
+    match /warehouse_bookings/{bookingId} {
+      allow get: if isValidId(bookingId) && isVerifiedAuth() && (
+        existing().farmerId == request.auth.uid || existing().operatorId == request.auth.uid || isAdmin()
+      );
+      allow list: if isVerifiedAuth() && (
+        existing().farmerId == request.auth.uid || existing().operatorId == request.auth.uid || isAdmin()
+      );
+      allow create: if isValidId(bookingId)
+        && isVerifiedAuth()
+        && isValidWarehouseBooking(incoming())
+        && incoming().farmerId == request.auth.uid
+        && incoming().status == 'Requested'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/warehouses/$(incoming().warehouseId));
+      allow update: if isValidId(bookingId)
+        && isVerifiedAuth()
+        && isValidWarehouseBooking(incoming())
+        && incoming().farmerId == existing().farmerId
+        && incoming().operatorId == existing().operatorId
+        && incoming().warehouseId == existing().warehouseId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (
+            !(existing().status in ['Released', 'Cancelled'])
+            && (
+              (existing().operatorId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
+              || (existing().farmerId == request.auth.uid && incoming().status == 'Cancelled' && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
+            )
+          )
+        );
+      allow delete: if isValidId(bookingId) && isAdmin();
+    }
+
+    // 10. Disputes
+    match /disputes/{disputeId} {
+      allow get: if isValidId(disputeId) && isVerifiedAuth() && (
+        existing().raisedById == request.auth.uid || existing().againstUserId == request.auth.uid || isAdmin()
+      );
+      allow list: if isVerifiedAuth() && (
+        existing().raisedById == request.auth.uid || existing().againstUserId == request.auth.uid || isAdmin()
+      );
+      allow create: if isValidId(disputeId)
+        && isVerifiedAuth()
+        && isValidDispute(incoming())
+        && incoming().raisedById == request.auth.uid
+        && incoming().status == 'Open'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/orders/$(incoming().orderId));
+      allow update: if isValidId(disputeId)
+        && isVerifiedAuth()
+        && isValidDispute(incoming())
+        && incoming().raisedById == existing().raisedById
+        && incoming().orderId == existing().orderId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && isAdmin();
+      allow delete: if isValidId(disputeId) && isAdmin();
+    }
+
+    // 11. Notifications (Strictly Private Recipient Access)
+    match /notifications/{notificationId} {
+      allow get: if isValidId(notificationId) && isVerifiedAuth() && (existing().recipientId == request.auth.uid || isAdmin());
+      allow list: if isVerifiedAuth() && (existing().recipientId == request.auth.uid || isAdmin());
+      allow create: if isValidId(notificationId)
+        && isVerifiedAuth()
+        && isValidNotification(incoming())
+        && incoming().isRead == false
+        && incoming().createdAt == request.time;
+      allow update: if isValidId(notificationId)
+        && isVerifiedAuth()
+        && isValidNotification(incoming())
+        && incoming().recipientId == existing().recipientId
+        && incoming().createdAt == existing().createdAt
+        && (
+          isAdmin()
+          || (
+            existing().recipientId == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly(['isRead'])
+          )
+        );
+      allow delete: if isValidId(notificationId) && isVerifiedAuth() && (existing().recipientId == request.auth.uid || isAdmin());
+    }
+
+    // 12. Audit Logs (Admin-only, Immutable)
+    match /audit_logs/{logId} {
+      allow get: if isValidId(logId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(logId)
+        && isAdmin()
+        && isValidAuditLog(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if false;
+    }
+
+    // 13. Platform Config (Public Read, Admin Write)
+    match /platform_config/{configId} {
+      allow get: if isValidId(configId);
+      allow list: if existing().platformFeePercent >= 0;
+      allow create: if isValidId(configId)
+        && isAdmin()
+        && isValidPlatformConfig(incoming())
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(configId)
+        && isAdmin()
+        && isValidPlatformConfig(incoming())
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+  }
+}

@@ -1,0 +1,449 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "Public Marketplace Profile",
+      "description": "Publicly visible non-PII farmer, buyer, trader, or partner profile.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "accountType": {
+          "type": "string",
+          "enum": ["farmer", "buyer", "trader", "wholesaler", "retailer", "processor", "exporter", "cooperative", "equipment_dealer", "input_supplier", "transporter", "warehouse_operator"]
+        },
+        "state": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "district": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "villageOrMarket": { "type": "string", "maxLength": 100 },
+        "preferredLanguage": { "type": "string", "enum": ["en", "hi", "mr", "pa", "te"] },
+        "farmerCategory": { "type": "string", "maxLength": 60 },
+        "businessName": { "type": "string", "maxLength": 120 },
+        "verificationStatus": { "type": "string", "enum": ["unverified", "pending", "verified", "suspended"] },
+        "ratingAvg": { "type": "number" },
+        "ratingCount": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "accountType", "state", "district", "preferredLanguage", "verificationStatus", "ratingAvg", "ratingCount", "createdAt", "updatedAt"]
+    },
+    "UserPrivateInfo": {
+      "title": "Private User Verification & PII",
+      "description": "Strictly isolated PII, masked verification hashes, and notification preferences readable only by the owner or an admin.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "mobileMasked": { "type": "string", "maxLength": 20 },
+        "otpVerified": { "type": "boolean" },
+        "aadhaarRefHash": { "type": "string", "maxLength": 80 },
+        "farmerIdRef": { "type": "string", "maxLength": 64 },
+        "gstOrLicenseRef": { "type": "string", "maxLength": 64 },
+        "bankVerificationStatus": { "type": "string", "enum": ["not_submitted", "pending", "verified"] },
+        "notifyOffers": { "type": "boolean" },
+        "notifyBids": { "type": "boolean" },
+        "notifyOrders": { "type": "boolean" },
+        "notifyPromos": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "otpVerified", "bankVerificationStatus", "notifyOffers", "notifyBids", "notifyOrders", "notifyPromos", "updatedAt"]
+    },
+    "AdminRecord": {
+      "title": "Administrator RBAC Record",
+      "description": "Server-verified administrator role mapping.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "adminRole": {
+          "type": "string",
+          "enum": ["super_admin", "operations_admin", "verification_officer", "finance_admin", "customer_support", "content_moderator"]
+        },
+        "email": { "type": "string", "maxLength": 160 },
+        "assignedBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "adminRole", "email", "assignedBy", "createdAt"]
+    },
+    "CropListing": {
+      "title": "Crop Listing",
+      "description": "Rabi, Kharif, or Zaid agricultural crop listing.",
+      "type": "object",
+      "properties": {
+        "sellerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sellerName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "sellerVerified": { "type": "boolean" },
+        "cropName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "cropCategory": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "season": { "type": "string", "enum": ["Rabi", "Kharif", "Zaid"] },
+        "variety": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "harvestYear": { "type": "number" },
+        "state": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "district": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "villageLocation": { "type": "string", "maxLength": 100 },
+        "availableQuantity": { "type": "number" },
+        "quantityUnit": { "type": "string", "enum": ["Kilogram", "Quintal", "Metric Ton"] },
+        "expectedPrice": { "type": "number" },
+        "minSellingPrice": { "type": "number" },
+        "qualityGrade": { "type": "string", "enum": ["FAQ", "Grade A", "Grade B", "Organic Certified", "Export Quality"] },
+        "harvestDate": { "type": "string", "maxLength": 30 },
+        "storageCondition": { "type": "string", "maxLength": 80 },
+        "moisturePercent": { "type": "number" },
+        "qualityCertificateRef": { "type": "string", "maxLength": 120 },
+        "inspectionSummary": { "type": "string", "maxLength": 300 },
+        "deliveryMode": { "type": "string", "enum": ["Pickup Only", "Delivery Available", "Both"] },
+        "imageUrl": { "type": "string", "maxLength": 300 },
+        "status": { "type": "string", "enum": ["active", "sold_out", "paused", "removed"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["sellerId", "sellerName", "sellerVerified", "cropName", "cropCategory", "season", "variety", "harvestYear", "state", "district", "availableQuantity", "quantityUnit", "expectedPrice", "qualityGrade", "deliveryMode", "status", "createdAt", "updatedAt"]
+    },
+    "Auction": {
+      "title": "Agricultural Auction",
+      "description": "Live or upcoming online agricultural produce auction.",
+      "type": "object",
+      "properties": {
+        "sellerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sellerName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "sellerVerified": { "type": "boolean" },
+        "cropName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "season": { "type": "string", "enum": ["Rabi", "Kharif", "Zaid"] },
+        "variety": { "type": "string", "maxLength": 80 },
+        "state": { "type": "string", "maxLength": 80 },
+        "district": { "type": "string", "maxLength": 80 },
+        "quantity": { "type": "number" },
+        "quantityUnit": { "type": "string", "enum": ["Kilogram", "Quintal", "Metric Ton"] },
+        "qualityGrade": { "type": "string", "maxLength": 40 },
+        "startingPrice": { "type": "number" },
+        "reservePrice": { "type": "number" },
+        "minBidIncrement": { "type": "number" },
+        "currentHighestBid": { "type": "number" },
+        "highestBidderId": { "type": "string", "maxLength": 128 },
+        "highestBidderName": { "type": "string", "maxLength": 100 },
+        "bidCount": { "type": "number" },
+        "startTimeIso": { "type": "string", "maxLength": 40 },
+        "endTimeMs": { "type": "number" },
+        "antiSnipingEnabled": { "type": "boolean" },
+        "deliveryTerms": { "type": "string", "maxLength": 120 },
+        "imageUrl": { "type": "string", "maxLength": 300 },
+        "status": { "type": "string", "enum": ["upcoming", "live", "closed", "cancelled"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["sellerId", "sellerName", "sellerVerified", "cropName", "season", "state", "district", "quantity", "quantityUnit", "startingPrice", "reservePrice", "minBidIncrement", "currentHighestBid", "bidCount", "endTimeMs", "antiSnipingEnabled", "status", "createdAt", "updatedAt"]
+    },
+    "AuctionBid": {
+      "title": "Auction Bid",
+      "description": "Immutable bid record synchronized atomically with the parent auction.",
+      "type": "object",
+      "properties": {
+        "auctionId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "bidderId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "bidderName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "amount": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["auctionId", "bidderId", "bidderName", "amount", "createdAt"]
+    },
+    "EquipmentListing": {
+      "title": "Agricultural Equipment Listing",
+      "description": "Machinery listing for sale, rental, servicing, or spare parts.",
+      "type": "object",
+      "properties": {
+        "sellerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sellerName": { "type": "string", "maxLength": 100 },
+        "sellerVerified": { "type": "boolean" },
+        "category": { "type": "string", "maxLength": 60 },
+        "listingMode": { "type": "string", "enum": ["New", "Used", "Rental", "Service", "Spare Parts"] },
+        "manufacturer": { "type": "string", "maxLength": 80 },
+        "model": { "type": "string", "maxLength": 80 },
+        "manufacturingYear": { "type": "number" },
+        "condition": { "type": "string", "maxLength": 40 },
+        "price": { "type": "number" },
+        "priceUnit": { "type": "string", "enum": ["Total", "Per Day", "Per Hour", "Per Acre"] },
+        "state": { "type": "string", "maxLength": 80 },
+        "district": { "type": "string", "maxLength": 80 },
+        "warranty": { "type": "string", "maxLength": 100 },
+        "specifications": { "type": "string", "maxLength": 400 },
+        "imageUrl": { "type": "string", "maxLength": 300 },
+        "status": { "type": "string", "enum": ["active", "sold_out", "paused", "removed"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["sellerId", "sellerName", "sellerVerified", "category", "listingMode", "manufacturer", "model", "manufacturingYear", "condition", "price", "priceUnit", "state", "district", "status", "createdAt", "updatedAt"]
+    },
+    "InputListing": {
+      "title": "Certified Agricultural Input Listing",
+      "description": "Regulated fertilizer, certified seed, biofertilizer, or tool listing with license and batch compliance.",
+      "type": "object",
+      "properties": {
+        "sellerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sellerName": { "type": "string", "maxLength": 100 },
+        "sellerLicenseNumber": { "type": "string", "minLength": 4, "maxLength": 60 },
+        "licenseVerified": { "type": "boolean" },
+        "category": { "type": "string", "enum": ["Fertilizers", "Organic Manure", "Biofertilizers", "Certified Seeds", "Irrigation Products", "Agricultural Tools", "Crop Protection"] },
+        "productName": { "type": "string", "maxLength": 100 },
+        "manufacturer": { "type": "string", "maxLength": 80 },
+        "registrationNumber": { "type": "string", "maxLength": 60 },
+        "batchNumber": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "mfgDate": { "type": "string", "maxLength": 30 },
+        "expiryDate": { "type": "string", "maxLength": 30 },
+        "mrp": { "type": "number" },
+        "sellingPrice": { "type": "number" },
+        "packSize": { "type": "string", "maxLength": 40 },
+        "availableStock": { "type": "number" },
+        "state": { "type": "string", "maxLength": 80 },
+        "district": { "type": "string", "maxLength": 80 },
+        "specifications": { "type": "string", "maxLength": 400 },
+        "imageUrl": { "type": "string", "maxLength": 300 },
+        "status": { "type": "string", "enum": ["active", "sold_out", "paused", "removed"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["sellerId", "sellerName", "sellerLicenseNumber", "licenseVerified", "category", "productName", "manufacturer", "batchNumber", "mfgDate", "expiryDate", "mrp", "sellingPrice", "packSize", "availableStock", "state", "district", "status", "createdAt", "updatedAt"]
+    },
+    "Order": {
+      "title": "Marketplace Order",
+      "description": "End-to-end agricultural trade order with lifecycle status and payment verification.",
+      "type": "object",
+      "properties": {
+        "orderNumber": { "type": "string", "maxLength": 40 },
+        "listingType": { "type": "string", "enum": ["crop", "auction", "equipment", "input"] },
+        "listingId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "itemTitle": { "type": "string", "maxLength": 120 },
+        "buyerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "buyerName": { "type": "string", "maxLength": 100 },
+        "sellerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sellerName": { "type": "string", "maxLength": 100 },
+        "quantity": { "type": "number" },
+        "quantityUnit": { "type": "string", "maxLength": 30 },
+        "unitPrice": { "type": "number" },
+        "offeredPrice": { "type": "number" },
+        "subtotal": { "type": "number" },
+        "platformFee": { "type": "number" },
+        "gstAmount": { "type": "number" },
+        "totalAmount": { "type": "number" },
+        "paymentMethod": { "type": "string", "enum": ["UPI", "Bank Transfer", "Card", "Authorized Gateway"] },
+        "paymentStatus": { "type": "string", "enum": ["unpaid", "pending_verification", "verified", "refunded"] },
+        "status": {
+          "type": "string",
+          "enum": ["Order Requested", "Offer Received", "Negotiation", "Accepted", "Payment Pending", "Payment Verified", "Pickup Scheduled", "In Transit", "Delivered", "Quality Inspection", "Completed", "Cancelled", "Disputed", "Refunded"]
+        },
+        "deliveryAddress": { "type": "string", "maxLength": 240 },
+        "pickupLocation": { "type": "string", "maxLength": 180 },
+        "notes": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orderNumber", "listingType", "listingId", "itemTitle", "buyerId", "buyerName", "sellerId", "sellerName", "quantity", "quantityUnit", "unitPrice", "offeredPrice", "subtotal", "platformFee", "gstAmount", "totalAmount", "paymentMethod", "paymentStatus", "status", "deliveryAddress", "createdAt", "updatedAt"]
+    },
+    "OrderMessage": {
+      "title": "Order Negotiation Message",
+      "description": "In-app buyer-seller negotiation message bound to an order.",
+      "type": "object",
+      "properties": {
+        "orderId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderName": { "type": "string", "maxLength": 100 },
+        "body": { "type": "string", "minLength": 1, "maxLength": 600 },
+        "proposedPrice": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orderId", "senderId", "senderName", "body", "createdAt"]
+    },
+    "LogisticsRequest": {
+      "title": "Agricultural Logistics Request",
+      "description": "Transport booking for tractor, mini truck, or bulk grain carrier.",
+      "type": "object",
+      "properties": {
+        "requesterId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "requesterName": { "type": "string", "maxLength": 100 },
+        "orderNumber": { "type": "string", "maxLength": 40 },
+        "vehicleType": { "type": "string", "enum": ["Tractor Transport", "Small Goods Vehicle", "Truck", "Bulk Grain Carrier", "Local Pickup"] },
+        "pickupLocation": { "type": "string", "maxLength": 160 },
+        "deliveryLocation": { "type": "string", "maxLength": 160 },
+        "estimatedDistanceKm": { "type": "number" },
+        "weightTons": { "type": "number" },
+        "quotedPrice": { "type": "number" },
+        "transporterName": { "type": "string", "maxLength": 100 },
+        "vehicleNumber": { "type": "string", "maxLength": 30 },
+        "status": { "type": "string", "enum": ["Requested", "Quoted", "Scheduled", "In Transit", "Delivered", "Cancelled"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["requesterId", "requesterName", "vehicleType", "pickupLocation", "deliveryLocation", "estimatedDistanceKm", "weightTons", "quotedPrice", "status", "createdAt", "updatedAt"]
+    },
+    "Warehouse": {
+      "title": "Agricultural Warehouse",
+      "description": "Registered grain godown, silo, or cold storage facility.",
+      "type": "object",
+      "properties": {
+        "operatorId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "operatorName": { "type": "string", "maxLength": 100 },
+        "name": { "type": "string", "maxLength": 120 },
+        "state": { "type": "string", "maxLength": 80 },
+        "district": { "type": "string", "maxLength": 80 },
+        "storageType": { "type": "string", "enum": ["Dry Grain Godown", "Cold Storage", "Controlled Atmosphere Silo", "WDRA Certified Warehouse"] },
+        "totalCapacityMT": { "type": "number" },
+        "availableCapacityMT": { "type": "number" },
+        "ratePerMtPerMonth": { "type": "number" },
+        "facilities": { "type": "string", "maxLength": 240 },
+        "insured": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["active", "full", "inactive"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["operatorId", "operatorName", "name", "state", "district", "storageType", "totalCapacityMT", "availableCapacityMT", "ratePerMtPerMonth", "insured", "status", "createdAt", "updatedAt"]
+    },
+    "WarehouseBooking": {
+      "title": "Warehouse Booking",
+      "description": "Storage reservation made by a farmer or trader.",
+      "type": "object",
+      "properties": {
+        "warehouseId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "warehouseName": { "type": "string", "maxLength": 120 },
+        "operatorId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "farmerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "farmerName": { "type": "string", "maxLength": 100 },
+        "cropName": { "type": "string", "maxLength": 80 },
+        "quantityMT": { "type": "number" },
+        "durationDays": { "type": "number" },
+        "totalCost": { "type": "number" },
+        "status": { "type": "string", "enum": ["Requested", "Confirmed", "Stored", "Released", "Cancelled"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["warehouseId", "warehouseName", "operatorId", "farmerId", "farmerName", "cropName", "quantityMT", "durationDays", "totalCost", "status", "createdAt", "updatedAt"]
+    },
+    "Dispute": {
+      "title": "Marketplace Dispute",
+      "description": "Auditable quality, delivery, or refund dispute.",
+      "type": "object",
+      "properties": {
+        "orderId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orderNumber": { "type": "string", "maxLength": 40 },
+        "raisedById": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "raisedByName": { "type": "string", "maxLength": 100 },
+        "againstUserId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reason": { "type": "string", "maxLength": 100 },
+        "description": { "type": "string", "maxLength": 600 },
+        "evidenceSummary": { "type": "string", "maxLength": 300 },
+        "status": { "type": "string", "enum": ["Open", "Under Review", "Resolved", "Refund Approved", "Rejected"] },
+        "resolutionNote": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orderId", "orderNumber", "raisedById", "raisedByName", "againstUserId", "reason", "description", "status", "createdAt", "updatedAt"]
+    },
+    "Notification": {
+      "title": "User Notification",
+      "description": "Private notification for offers, bids, orders, or verification updates.",
+      "type": "object",
+      "properties": {
+        "recipientId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "type": { "type": "string", "enum": ["offer", "bid", "outbid", "order", "payment", "delivery", "verification", "dispute"] },
+        "title": { "type": "string", "maxLength": 120 },
+        "body": { "type": "string", "maxLength": 300 },
+        "isRead": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["recipientId", "type", "title", "body", "isRead", "createdAt"]
+    },
+    "AuditLog": {
+      "title": "Admin Audit Log",
+      "description": "Immutable record of sensitive administrative actions.",
+      "type": "object",
+      "properties": {
+        "actorId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorEmail": { "type": "string", "maxLength": 160 },
+        "action": { "type": "string", "maxLength": 80 },
+        "targetCollection": { "type": "string", "maxLength": 60 },
+        "targetId": { "type": "string", "maxLength": 128 },
+        "summary": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["actorId", "actorEmail", "action", "targetCollection", "targetId", "summary", "createdAt"]
+    },
+    "PlatformConfig": {
+      "title": "Platform Configuration",
+      "description": "Admin-managed categories, fee rates, and state regulatory compliance checklists.",
+      "type": "object",
+      "properties": {
+        "platformFeePercent": { "type": "number" },
+        "rabiCrops": { "type": "string", "maxLength": 500 },
+        "kharifCrops": { "type": "string", "maxLength": 500 },
+        "zaidCrops": { "type": "string", "maxLength": 500 },
+        "complianceNotice": { "type": "string", "maxLength": 500 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["platformFeePercent", "rabiCrops", "kharifCrops", "zaidCrops", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Public non-PII marketplace profiles."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/UserPrivateInfo" },
+      "description": "Strictly isolated owner/admin-only PII and verification info."
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Role-based administrator registry."
+    },
+    "/crop_listings/{listingId}": {
+      "schema": { "$ref": "#/entities/CropListing" },
+      "description": "Rabi, Kharif, and Zaid food grain and crop listings."
+    },
+    "/auctions/{auctionId}": {
+      "schema": { "$ref": "#/entities/Auction" },
+      "description": "Online agricultural auctions with atomic bid synchronization."
+    },
+    "/auctions/{auctionId}/bids/{bidId}": {
+      "schema": { "$ref": "#/entities/AuctionBid" },
+      "description": "Immutable bid history subcollection bound to parent auction."
+    },
+    "/equipment_listings/{equipmentId}": {
+      "schema": { "$ref": "#/entities/EquipmentListing" },
+      "description": "Agricultural machinery listings for sale, rental, and service."
+    },
+    "/input_listings/{inputId}": {
+      "schema": { "$ref": "#/entities/InputListing" },
+      "description": "Licensed fertilizers, certified seeds, and permitted inputs."
+    },
+    "/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/Order" },
+      "description": "End-to-end buyer and seller orders."
+    },
+    "/orders/{orderId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/OrderMessage" },
+      "description": "Buyer-seller negotiation messages bound to parent order."
+    },
+    "/logistics_requests/{requestId}": {
+      "schema": { "$ref": "#/entities/LogisticsRequest" },
+      "description": "Agricultural transport and delivery requests."
+    },
+    "/warehouses/{warehouseId}": {
+      "schema": { "$ref": "#/entities/Warehouse" },
+      "description": "Registered agricultural storage warehouses."
+    },
+    "/warehouse_bookings/{bookingId}": {
+      "schema": { "$ref": "#/entities/WarehouseBooking" },
+      "description": "Farmer and trader warehouse storage bookings."
+    },
+    "/disputes/{disputeId}": {
+      "schema": { "$ref": "#/entities/Dispute" },
+      "description": "Auditable quality and transaction disputes."
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/Notification" },
+      "description": "Private user notifications."
+    },
+    "/audit_logs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Immutable administrative audit logs."
+    },
+    "/platform_config/{configId}": {
+      "schema": { "$ref": "#/entities/PlatformConfig" },
+      "description": "Platform-wide categories, fees, and compliance settings."
+    }
+  }
+}
